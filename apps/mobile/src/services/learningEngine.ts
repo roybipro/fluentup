@@ -88,7 +88,7 @@ export interface QuizSubmissionResult {
   totalQuestions: number;
   passed: boolean;
   xpEarned: number;
-  mistakes: Array<{
+  mistakes: {
     exerciseId: string;
     promptEn: string;
     promptBn: string;
@@ -96,7 +96,7 @@ export interface QuizSubmissionResult {
     correctAnswer: string;
     explanationEn: string;
     explanationBn: string;
-  }>;
+  }[];
 }
 
 /**
@@ -274,12 +274,12 @@ export function analyzeGrammarLocally(rawText: string): GrammarCheckResult {
   let corrected = trimmed;
   const explanations: GrammarCheckResult['explanations'] = [];
 
-  const rules: Array<{
+  const rules: {
     pattern: RegExp;
     replacement: string;
     ruleEn: string;
     ruleBn: string;
-  }> = [
+  }[] = [
     {
       pattern: /\bdid not went\b/gi,
       replacement: 'did not go',

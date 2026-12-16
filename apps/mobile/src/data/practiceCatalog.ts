@@ -93,7 +93,7 @@ export interface ListeningExerciseTrack {
   audioFilename: string;
   transcriptEn: string;
   transcriptBn: string;
-  questions: Array<{
+  questions: {
     id: string;
     questionEn: string;
     questionBn: string;
@@ -101,7 +101,7 @@ export interface ListeningExerciseTrack {
     correctAnswer: string;
     explanationEn: string;
     explanationBn: string;
-  }>;
+  }[];
 }
 
 export const LISTENING_TRACKS: ListeningExerciseTrack[] = [
@@ -264,7 +264,7 @@ export interface IELTSWritingPrompt {
   promptBn: string;
   minimumWords: number;
   recommendedMinutes: number;
-  academicVocabSuggestions: Array<{ phrase: string; meaningBn: string }>;
+  academicVocabSuggestions: { phrase: string; meaningBn: string }[];
 }
 
 export const IELTS_WRITING_PROMPTS: IELTSWritingPrompt[] = [
@@ -309,14 +309,14 @@ export interface IELTSReadingPassage {
   titleEn: string;
   titleBn: string;
   passageEn: string;
-  questions: Array<{
+  questions: {
     id: string;
     questionEn: string;
     options: string[];
     correctAnswer: string;
     explanationEn: string;
     explanationBn: string;
-  }>;
+  }[];
 }
 
 export const IELTS_READING_PASSAGES: IELTSReadingPassage[] = [

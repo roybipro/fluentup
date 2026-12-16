@@ -16,6 +16,14 @@ jobs:
     defaults:
       run:
         working-directory: apps/backend
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: ci-throwaway
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,18 +33,29 @@ jobs:
         with:
           python-version: '3.13'
           cache: 'pip'
-          cache-dependency-path: apps/backend/requirements.txt
+          cache-dependency-path: |
+            apps/backend/requirements.txt
+            apps/backend/requirements-dev.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Run Backend Integration & Security Tests
         env:
           ENVIRONMENT: test
           PYTHONPATH: .
+          TEST_POSTGRES_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/postgres
         run: pytest tests -v
+
+      - name: Build the production image and check it refuses to start without secrets
+        run: |
+          docker build -t fluentup-api .
+          if docker run --rm fluentup-api > start.log 2>&1; then
+            echo "The image started without secrets"; exit 1
+          fi
+          grep "Refusing to start" start.log
 
   mobile-checks:
     name: Mobile Expo TypeScript, Tests & Config Validation
@@ -60,6 +79,9 @@ jobs:
 
       - name: TypeScript Strict Typecheck
         run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint -- --max-warnings 0
 
       - name: Run Mobile Jest Test Suite
         run: npm test -- --ci

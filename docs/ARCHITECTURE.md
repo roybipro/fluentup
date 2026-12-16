@@ -5,7 +5,7 @@
 FluentUp is built as a maintainable monorepo containing:
 - **`apps/mobile`**: Production Android application built with React Native, Expo SDK 52+, TypeScript (strict mode), Expo Router, TanStack Query v5, Zustand (with persistent local storage & offline sync queue), Zod runtime schema validation, Expo Speech / Audio modules, and Jest + React Native Testing Library.
 - **`apps/backend`**: Production Python FastAPI service with Pydantic v2 validation, SQLAlchemy 2.0 ORM, Alembic database migrations, Supabase Auth JWT verification, server-side LLM integration (Google Gemini / OpenAI compatible with strict output validation, rate limiting, timeouts, and graceful fallback), and Pytest suite.
-- **`supabase/migrations`**: Canonical PostgreSQL DDL and Supabase Row Level Security (RLS) policies ensuring strict per-user data isolation.
+- **`apps/backend/alembic`**: The only schema source. It also enables Row Level Security (RLS) on every table.
 - **`docs/` & `store-assets/`**: Public legal/privacy pages, account deletion portal, Google Play store listing assets, graphics, and operational runbooks.
 
 ```mermaid
@@ -253,7 +253,7 @@ erDiagram
 
 ## 5. Data Retention, Offline Persistence, and Security Guarantees
 
-- **Row Level Security (RLS)**: Enabled on all user tables (`profiles`, `lesson_progress`, `quiz_attempts`, `user_vocabulary`, `speaking_sessions`, `grammar_checks`, `ielts_attempts`, `daily_activity`, `user_achievements`). Policies enforce `auth.uid() = user_id`.
+- **Row Level Security (RLS)**: Enabled on every table with no policies, so the app's anon key can't reach them through Supabase's REST API. Only the backend, which owns the tables, can. It limits each request to the signed-in user.
 - **Idempotent Progress & XP**: Every quiz/lesson completion includes a `client_submission_id` UUID and checks `lesson_progress.xp_awarded` inside a database transaction so network retries or concurrent requests never award duplicate XP.
 - **Offline Storage Lifecycle**: Cached curriculum, local progress, SM-2 vocabulary cards, and queued sync mutations are stored in encrypted/sandboxed app storage (`AsyncStorage` / `Expo SecureStore` for auth tokens). Logging out or deleting the account immediately purges all local keys.
 - **Authentication**: The mobile app signs in through the FastAPI backend, which forwards credentials to Supabase Auth and never stores passwords or issues tokens. Access tokens are verified against the project's public JWKS keys (ES256/RS256), or a configured legacy HS256 secret, and must have the expected audience, issuer and expiry. Profiles are created at the first verified sign-in, with the same ID as the Supabase user.

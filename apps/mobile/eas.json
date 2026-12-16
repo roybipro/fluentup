@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "environment": "development",
       "developmentClient": true,
       "distribution": "internal",
       "env": {
@@ -16,6 +17,7 @@
       }
     },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "env": {
         "APP_ENV": "production",
@@ -26,6 +28,7 @@
       }
     },
     "staging": {
+      "environment": "preview",
       "distribution": "internal",
       "env": {
         "APP_ENV": "staging",
@@ -36,6 +39,7 @@
       }
     },
     "production": {
+      "environment": "production",
       "autoIncrement": true,
       "env": {
         "APP_ENV": "production",

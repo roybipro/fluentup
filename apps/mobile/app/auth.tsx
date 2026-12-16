@@ -125,7 +125,7 @@ export default function AuthScreen() {
               ['login', 'Sign In'],
               ['register', 'Register'],
               ['recovery', 'Reset Password'],
-            ] as Array<[AuthMode, string]>
+            ] as [AuthMode, string][]
           ).map(([m, label]) => (
             <TouchableOpacity
               key={m}
