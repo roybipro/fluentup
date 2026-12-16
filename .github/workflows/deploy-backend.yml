@@ -1,0 +1,80 @@
+name: Deploy Backend to Cloud Run
+
+# Deploys the exact commit that passed CI on main. Off until the GCP_PROJECT_ID repository
+# variable is set. One-time setup is in docs/DEPLOY.md.
+on:
+  workflow_run:
+    workflows: ["FluentUp CI & Release Quality Gate"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation: no JSON key is stored in GitHub
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, migrate and deploy
+    runs-on: ubuntu-latest
+    if: >-
+      vars.GCP_PROJECT_ID != '' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      RUNTIME_SA: fluentup-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/fluentup/api:${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Checkout the commit that passed CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" apps/backend
+          docker push "$IMAGE"
+
+      - name: Run database migrations
+        run: |
+          gcloud run jobs deploy fluentup-migrate \
+            --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
+            --service-account "$RUNTIME_SA" \
+            --command alembic --args upgrade,head \
+            --set-secrets DATABASE_URL=DATABASE_URL:latest \
+            --max-retries 0 --task-timeout 300
+          gcloud run jobs execute fluentup-migrate \
+            --project "$PROJECT_ID" --region "$REGION" --wait
+
+      - name: Deploy the API
+        run: |
+          gcloud run deploy fluentup-api \
+            --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
+            --service-account "$RUNTIME_SA" \
+            --allow-unauthenticated \
+            --min-instances 0 --max-instances 3 --timeout 60 --memory 512Mi \
+            --set-env-vars "ENVIRONMENT=production,TRUSTED_PROXY_HOPS=1,SUPABASE_URL=${SUPABASE_URL}" \
+            --set-secrets "DATABASE_URL=DATABASE_URL:latest,SUPABASE_ANON_KEY=SUPABASE_ANON_KEY:latest,SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest"
+
+      - name: Check the deployed API
+        run: |
+          URL="$(gcloud run services describe fluentup-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 30 "$URL/health"
+          echo "API base URL for the app: $URL/api/v1" >> "$GITHUB_STEP_SUMMARY"

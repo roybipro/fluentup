@@ -31,12 +31,11 @@ FluentUp is a production-grade Android application and FastAPI backend engineere
 │       │   ├── schemas.py           # Strict Pydantic v2 request/response schemas
 │       │   ├── security.py          # Supabase token verification, sliding-window rate limiter, token revocation
 │       │   └── services/ai_service.py # Server-side Gemini LLM integration + deterministic fallback
-│       ├── alembic/                 # Database migration environment
+│       ├── alembic/                 # Database migrations: the only schema source, incl. Row Level Security
 │       ├── tests/test_api.py        # Pytest integration, security, isolation, and deletion suite
 │       └── Dockerfile               # Non-root production container with healthcheck
-├── supabase/
-│   └── migrations/0001_initial_schema.sql # Normalized PostgreSQL DDL + Row Level Security (RLS) policies
 ├── docs/
+│   ├── DEPLOY.md                    # Step-by-step deploy guide: Supabase, Cloud Run, EAS, Play
 │   ├── ARCHITECTURE.md              # System architecture, ER diagram, and production cost model
 │   └── legal/                       # Public HTML pages: privacy-policy.html, terms-of-service.html, delete-account.html
 ├── store-assets/
@@ -65,7 +64,7 @@ cp .env.example apps/backend/.env
 ### Step 2: Run the FastAPI Backend & Tests
 ```bash
 python3 -m venv apps/backend/.venv
-apps/backend/.venv/bin/pip install -r apps/backend/requirements.txt
+apps/backend/.venv/bin/pip install -r apps/backend/requirements-dev.txt
 
 # Run the backend test suite
 PYTHONPATH=apps/backend apps/backend/.venv/bin/pytest apps/backend/tests -v
@@ -94,8 +93,13 @@ npx expo start
 ## 3. Supabase & Database Migration Setup
 
 1. Create a new project in [Supabase](https://supabase.com/).
-2. Open the **SQL Editor** in the Supabase Dashboard and run every file in [`supabase/migrations/`](supabase/migrations/) in filename order.
-3. Point `DATABASE_URL` in `apps/backend/.env` to your Supabase connection string, using the `postgresql+psycopg://` prefix. The SQL files above are the source of truth for the schema, so there are no Alembic migrations to run.
+2. Point `DATABASE_URL` in `apps/backend/.env` to your Supabase connection string (with the `postgresql+psycopg://` prefix) and run Alembic migrations:
+   ```bash
+   cd apps/backend
+   .venv/bin/alembic upgrade head
+   ```
+
+Alembic is the only schema source. It also turns on Row Level Security for every table, so the app's anon key can't reach them. The full deploy guide is in [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ### Required Supabase Auth settings
 

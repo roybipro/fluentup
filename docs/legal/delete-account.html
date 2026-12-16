@@ -29,7 +29,7 @@
     </ol>
 
     <h3>Method 2: Web Account Deletion Request</h3>
-    <p>If you have uninstalled the app, submit your registered email address below:</p>
+    <p>If you have uninstalled the app, fill in the form below. It opens an email to our support team in your mail app; your request is made when you <strong>send that email from your registered address</strong>.</p>
     <form id="deleteForm">
       <label for="email">Registered Email Address</label>
       <input id="email" type="email" required placeholder="you@example.com" />
@@ -37,7 +37,7 @@
       <label for="reason">Reason for Deletion (Optional)</label>
       <textarea id="reason" rows="3" placeholder="No longer using the app"></textarea>
 
-      <button type="submit">Request Permanent Account Deletion</button>
+      <button type="submit">Write Deletion Request Email</button>
     </form>
     <div id="result"></div>
 
@@ -54,9 +54,13 @@
     document.getElementById('deleteForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var email = document.getElementById('email').value;
+      var reason = document.getElementById('reason').value;
+      var support = 'support@YOUR_DOMAIN_PLACEHOLDER.example.com';
+      var body = 'Please permanently delete my FluentUp account.\n\nRegistered email: ' + email + '\nReason: ' + (reason || 'not given');
       var box = document.getElementById('result');
       box.style.display = 'block';
-      box.textContent = 'Deletion request recorded for ' + email + '. To complete verification outside the app, please send confirmation from this email address to support@YOUR_DOMAIN_PLACEHOLDER.example.com or sign in inside the app and tap Delete Account for immediate automated removal.';
+      box.textContent = 'Your request is not sent yet. Send the email that just opened, from ' + email + '. If nothing opened, email ' + support + ' yourself and ask us to delete your account.';
+      window.location.href = 'mailto:' + support + '?subject=' + encodeURIComponent('Delete my FluentUp account') + '&body=' + encodeURIComponent(body);
     });
   </script>
 </body>

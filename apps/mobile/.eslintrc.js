@@ -1,6 +1,6 @@
+// https://docs.expo.dev/guides/using-eslint/
 module.exports = {
   root: true,
-  extends: ['expo'],
-  ignorePatterns: ['android/', 'dist/', 'dist-android-release/'],
-  env: { jest: true },
+  extends: 'expo',
+  ignorePatterns: ['/dist/*', '/android/*', '/.expo/*'],
 };
