@@ -1,6 +1,6 @@
 # Architecture — FluentUp (as built)
 
-This file describes what **actually runs today**. The target design (Supabase Auth, SecureStore, idempotent XP, ER diagram, RLS) is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Where the two differ, this file is the truth about current behavior and [`FIX_PROMPT.md`](FIX_PROMPT.md) lists how to close the gap.
+This file describes what **actually runs today**. The original design document, with the full ER diagram and cost model, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Where the two differ, this file is right.
 
 ## System overview
 
@@ -15,6 +15,7 @@ flowchart LR
   end
   Api -- HTTPS / JSON + Bearer JWT --> BE["FastAPI backend\n(Docker, Cloud Run)"]
   BE --> DB[("Supabase Postgres\n+ RLS")]
+  BE --> Auth["Supabase Auth"]
   BE --> Gemini["Gemini 2.5 Flash"]
   BE -. fallback .-> Det["Deterministic\ngrammar/tutor rules"]
 ```
@@ -22,46 +23,44 @@ flowchart LR
 ## Mobile (`apps/mobile`)
 
 - **Routing:** expo-router. `app/(tabs)/` holds Home (`index`), Learn, Practice, Progress and Profile. Stack screens: `onboarding`, `auth`, `lesson/[id]`, `legal`.
-- **State:** one Zustand store (`src/store/useAppStore.ts`) persisted to AsyncStorage. It holds profile, level, XP, streaks, lesson progress, mistakes, flashcard state, the offline sync queue **and the auth token** (plaintext; see FIX_PROMPT #7).
+- **State:** one Zustand store (`src/store/useAppStore.ts`) persisted to AsyncStorage. It holds profile, level, XP, streaks, lesson progress, mistakes, flashcard state and the offline sync queue. The access token is kept in `expo-secure-store`, not in that blob.
 - **Content:** bundled seed data in `src/data/curriculum.ts` and `src/data/practiceCatalog.ts`. Lessons work fully offline.
 - **Learning logic:** `src/services/learningEngine.ts` runs SM-2 scheduling and placement scoring on the device.
-- **Network:** `src/services/apiClient.ts` wraps fetch. The base URL comes from `EXPO_PUBLIC_API_URL` and falls back to `http://10.0.2.2:8000` (emulator host) even in production builds (FIX_PROMPT #10).
+- **Network:** `src/services/apiClient.ts` and `authApi.ts` wrap fetch. The base URL comes from `EXPO_PUBLIC_API_BASE_URL`. Release builds refuse anything but `https://`; only development builds fall back to the emulator host.
 - **Validation:** Zod schemas in `src/schemas/domain.ts`.
 
 ### Offline sync flow
 
 1. Progress events (lesson completion, quiz attempts, vocab reviews) are pushed onto the queue in the store.
-2. When online, `apiClient` posts the queue to `POST /sync/batch`.
-3. On a 2xx response the client clears the whole queue.
-
-**Current bug:** the backend returns `synced: true` without writing anything, so queued progress is lost (FIX_PROMPT #3). Logout also clears the queue (FIX_PROMPT #8).
+2. When online and signed in, the app posts the queue to `POST /sync/batch` in batches of 50. Guests keep their queue on the device.
+3. The server saves each item once (`sync_receipts` makes retries safe) and returns `ok`, `duplicate` or `error` for each. XP and pass marks come from the server's lesson catalog.
+4. The app removes only `ok` and `duplicate` items. Logout syncs first and warns before discarding anything unsynced.
 
 ## Backend (`apps/backend`)
 
 - **FastAPI** app in `app/main.py`, settings from env in `app/config.py`, JWT and rate limiting in `app/security.py`, Pydantic schemas in `app/schemas.py`, SQLAlchemy 2 models in `app/models.py`.
-- **Schema:** Alembic migrations in `alembic/`, but `main.py` also calls `Base.metadata.create_all` at import (FIX_PROMPT #14). Supabase SQL migrations and RLS policies live in `supabase/migrations`.
-- **Rate limits and token revocation** are in-process dictionaries. They reset on restart and don't work across multiple Cloud Run instances (FIX_PROMPT #11).
+- **Schema:** Alembic migrations in `alembic/` are the only source; the app never creates tables. Every table has RLS on with no policies, so the app's anon key can't reach them through Supabase's REST API. The API connects as the table owner.
+- **Rate limits and token revocation** live in Postgres (`rate_limit_hits`, `revoked_tokens`), so they hold across Cloud Run instances.
 
-### Auth today
+### Auth
 
-- Local email + password: `POST /auth/register` and `POST /auth/login` issue an HS256 JWT signed with `SUPABASE_JWT_SECRET`.
-- **The password is neither stored nor checked** (FIX_PROMPT #1), and the secret has a hardcoded fallback (#2).
-- An invalid bearer token is treated as anonymous instead of 401 (#5).
-- Target: Supabase Auth only, backend verifies Supabase JWTs with `aud="authenticated"`.
+- Supabase Auth owns passwords, confirmation emails and resets. `/auth/*` calls it through `app/services/auth_provider.py`; the API stores no passwords and issues no tokens.
+- Tokens are checked with the project's public keys (JWKS), or a configured legacy HS256 secret, plus audience, issuer and expiry. A missing or invalid token is a 401.
+- Outside development and test, the API refuses to start without its Supabase settings.
 
 ### AI
 
-`app/services/ai_service.py` calls Gemini 2.5 Flash via httpx and asks for JSON. On error, timeout or missing key it answers with deterministic rules (`deterministic_grammar_check`, rule-based tutor feedback). The API key is currently sent as a `?key=` query parameter (#12). Quota is skipped for anonymous callers (#5).
+`app/services/ai_service.py` calls Gemini 2.5 Flash via httpx and asks for JSON. On error, timeout or missing key it answers with deterministic rules (`deterministic_grammar_check`, rule-based tutor feedback). The API key goes in the `x-goog-api-key` header. AI endpoints need a signed-in user, and the daily quota is reserved atomically and refunded when the fallback answered.
 
 ### Account deletion
 
-In-app (Profile → Delete account) and a web portal for Play policy. The mobile client currently reports success even when the server call fails (#6).
+In-app (Profile → Delete account) and a web portal for Play policy. The app wipes local data only after the server confirms. The web page opens an email to support; it doesn't delete anything itself.
 
 ## Deploy
 
 | Part | How |
 |---|---|
-| Backend | `apps/backend/Dockerfile`: `python:3.13-slim`, code in `/srv/app`, `ENVIRONMENT=production`, non-root `appuser`, `HEALTHCHECK` on `/health`, uvicorn on port 8000. Target host: Google Cloud Run. |
+| Backend | `apps/backend/Dockerfile`: `python:3.13-slim`, code in `/srv/app`, `ENVIRONMENT=production`, non-root `appuser`, `HEALTHCHECK` on `/health`, uvicorn on `$PORT` (8000 by default). `.github/workflows/deploy-backend.yml` deploys `main` to Google Cloud Run once its repository variables are set. Steps: [`docs/DEPLOY.md`](docs/DEPLOY.md). |
 | Database | Supabase (managed Postgres). |
 | Android | EAS Build (`apps/mobile/eas.json`), package `com.fluentup.app`, target SDK 36. A `preview` profile builds a standalone APK. |
 
@@ -69,5 +68,5 @@ In-app (Profile → Delete account) and a web portal for Play policy. The mobile
 
 Runs on push and pull request to `main`:
 
-- **Backend:** Python 3.13, install `requirements.txt`, `ENVIRONMENT=test PYTHONPATH=. pytest tests -v`.
-- **Mobile:** Node 22, `npm ci`, typecheck, Jest.
+- **Backend:** Python 3.13, `requirements-dev.txt`, pytest with a Postgres 15 service (for the RLS tests), then a production image build that must refuse to start without secrets.
+- **Mobile:** Node 22, `npm ci`, typecheck, ESLint with no warnings allowed, Jest, Expo config check.

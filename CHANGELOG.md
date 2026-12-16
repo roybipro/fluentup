@@ -6,8 +6,11 @@ All notable changes to FluentUp. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 - Project docs: `CLAUDE.md` (agent guide), `PRD.md`, `ARCHITECTURE.md` (as built), `DESIGN.md`, `FIX_PROMPT.md` (ranked fix list).
+- `docs/DEPLOY.md` and a GitHub Actions workflow that deploys the API to Cloud Run after CI passes on `main`. It stays off until the repository variables are set.
+- ESLint config for the mobile app. CI now runs lint, the Row Level Security tests on Postgres, and a production image build.
 
 ### Security
+- Every database table now has Row Level Security on with no policies (migration `0005_enable_rls`). Without it, Supabase's REST API would have let anyone holding the app's anon key read and change user data. The old `supabase/migrations` SQL, which let users edit their own XP directly, is removed; Alembic is the only schema source.
 - Sign-up, login, password reset and logout go through Supabase Auth, which owns passwords. The API never stores a password or issues its own tokens. Migration `0004_drop_password_hash` removes the short-lived `profiles.password_hash` column that `0001_password_hash` added.
 - Removed the hardcoded JWT secret fallback. Outside development/test the API refuses to start without `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, or with a public or short `SUPABASE_JWT_SECRET`.
 - `POST /progress/quiz` ignores client-sent `xp_reward` and `passing_score`. XP and pass marks come from the server lesson catalog (`apps/backend/app/data/lessons.json`), and an unknown `lesson_id` returns 404. A mobile test keeps the catalog in step with `curriculum.ts`.
@@ -20,6 +23,8 @@ All notable changes to FluentUp. Format: [Keep a Changelog](https://keepachangel
 - Backend runtime dependencies are leaner. `pytest` moved to `requirements-dev.txt`, which CI now installs, and the unused `pydantic-settings` was removed.
 
 ### Fixed
+- The web account-deletion page no longer says a request was "recorded" when nothing was sent. It now opens a pre-filled email to support.
+- The API image listens on the port Cloud Run assigns (`$PORT`).
 - The production API image now ships the Postgres driver (`psycopg[binary]`). Without it, a `postgresql+psycopg://` `DATABASE_URL` failed at startup.
 - The offline grammar checker no longer adds "From my perspective," to questions or lowercases "I" when it rewrites a sentence.
 - Offline progress is no longer lost. `POST /sync/batch` now requires sign-in and saves each queued quiz result and flashcard review in one transaction. A `sync_receipts` table (migration `0002_sync_receipts`) makes retries idempotent. The response gives a status for each item (`ok` / `duplicate` / `error`). The app removes only acknowledged items from its queue, keeps items added while a sync is in flight, and keeps guests' queues on the device until they sign in.

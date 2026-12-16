@@ -11,9 +11,8 @@ Monorepo:
 | Path | Stack |
 |---|---|
 | `apps/mobile` | Expo (SDK 52+), React Native, TypeScript strict, expo-router, Zustand (persisted to AsyncStorage), TanStack Query, Zod, Jest |
-| `apps/backend` | FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT (HS256), httpx, Gemini 2.5 Flash, pytest. Docker image on Python 3.13 |
-| `supabase/migrations` | Postgres schema + RLS policies |
-| `docs/` | Target architecture (`docs/ARCHITECTURE.md`), legal pages |
+| `apps/backend` | FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PyJWT (Supabase JWKS or HS256), httpx, Gemini 2.5 Flash, pytest. Docker image on Python 3.13 |
+| `docs/` | Deploy guide (`docs/DEPLOY.md`), original design (`docs/ARCHITECTURE.md`), legal pages |
 | `store-assets/` | Play Store listing |
 
 Android package: `com.fluentup.app`, target SDK 36. Builds go through EAS (`apps/mobile/eas.json`).
@@ -32,13 +31,14 @@ npm run backend:test        # pytest
 npm run typecheck && npm test   # what CI runs; must be green before you finish
 ```
 
-Backend setup: `cd apps/backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`. Copy `.env.example` to `.env`.
+Backend setup: `cd apps/backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`. Copy `.env.example` to `.env`.
 
 ## Gotchas
 
 - Android emulator reaches the host at `10.0.2.2`. The API URL comes from `EXPO_PUBLIC_API_BASE_URL` (release builds require `https://`).
-- `docs/ARCHITECTURE.md` describes the **target** design (Supabase Auth, SecureStore, idempotent XP). The code does not do all of that yet. Root `ARCHITECTURE.md` describes what actually runs.
+- Root `ARCHITECTURE.md` describes what actually runs. `docs/ARCHITECTURE.md` is the original design and includes tables that don't exist.
 - Alembic is the only schema source. The app never creates tables (`npm run backend:dev` runs `alembic upgrade head` first). Write a migration for every schema change; `tests/test_migrations.py` fails if migrations and models drift.
+- Every new table needs `ENABLE ROW LEVEL SECURITY` in its migration, or Supabase exposes it to the app's anon key. `tests/test_rls.py` checks this when `TEST_POSTGRES_URL` points at an empty throwaway Postgres (CI sets it).
 
 ## Layout
 
@@ -83,8 +83,9 @@ apps/backend/
 - Tokens belong in `expo-secure-store`, not AsyncStorage.
 - Don't clear the offline sync queue until the server acknowledges each item.
 
-## Known issues (as of 2026-11-20)
+## Known issues (as of 2026-12-16)
 
 All 20 items in [`FIX_PROMPT.md`](FIX_PROMPT.md) are fixed on `fix/security-pass`, with a regression test each. Auth is Supabase Auth (merged from `main`): the API never stores passwords or issues tokens. Still open:
-- `npm run mobile:lint` fails: there is no ESLint config in the repo.
-- `supabase/migrations/*.sql` and the Alembic migrations both describe the schema. Pick one owner before deploying to Supabase.
+- Nothing is deployed yet. `docs/DEPLOY.md` lists the one-time account setup.
+- `docs/legal/*.html` still has `YOUR_DOMAIN_PLACEHOLDER` contact details.
+- Deletion audit rows (`account_deletion_requests`) are never purged, but `docs/legal/delete-account.html` says 90 days.

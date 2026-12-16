@@ -8,11 +8,10 @@ You are working in the FluentUp monorepo:
 
 - `apps/mobile`: Expo + React Native + TypeScript. Builds go through EAS, see `apps/mobile/eas.json`.
 - `apps/backend`: FastAPI + SQLAlchemy + Alembic. Ships as a Docker image from `apps/backend/Dockerfile`.
-- `supabase/migrations`: Postgres schema + RLS.
 
 Read `CLAUDE.md`, `FIX_PROMPT.md` and `ARCHITECTURE.md` first. They are the source of truth. Work in two phases: **A. fix**, then **B. deploy**. Do not start phase B until phase A is green.
 
-> **Update 2026-11-20:** Phase A's code fixes are done on `fix/security-pass`, merged with `main`'s Supabase Auth change. All 20 items are fixed, with commits listed in `FIX_PROMPT.md`. Backend has 87 tests, mobile 37, all green, and migrations pass on Postgres 15. PR: roybipro/fluentup#8. Still open from Phase A: the Docker image build and run checks (Docker wasn't running), the ESLint config, and green CI on the PR. `scripts/smoke_test.sh` now needs a real Supabase project (see B2.4). Start there, then go to Phase B.
+> **Update 2026-12-16:** Phase A is done. The image builds and refuses to start without secrets, lint runs in CI, and Alembic owns the schema with RLS on every table. The code side of Phase B is done too: the deploy workflow and [`docs/DEPLOY.md`](docs/DEPLOY.md). What's left needs your accounts. Follow `docs/DEPLOY.md`.
 
 ## Ground rules
 
@@ -100,7 +99,7 @@ The target stack is **Supabase** (Postgres + Auth), **Google Cloud Run** (API), 
 ### B1. Database (Supabase)
 
 1. I provide the Supabase project ref and the DB URL as env vars. Never hard-code them.
-2. Reconcile `supabase/migrations/*.sql` with the Alembic migrations, so one source owns each table and RLS stays enabled on every user table.
+2. Done: Alembic owns every table and turns on RLS for each.
 3. Give me the command to apply migrations to production (`alembic upgrade head` with `DATABASE_URL` set). Don't run it yourself.
 
 ### B2. Backend API (Cloud Run)
