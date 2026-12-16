@@ -1,10 +1,12 @@
 import pytest
+from sqlalchemy import text
 
 from app.config import settings
 from app.database import Base
 from app.main import app
 from app.services.auth_provider import get_auth_provider
 from tests.support import (  # noqa: F401 - re-exported for tests that import from conftest
+    TEST_DATABASE_URL,
     TEST_ENGINE,
     TEST_JWT_SECRET,
     TEST_SUPABASE_URL,
@@ -28,9 +30,15 @@ def auth_provider() -> FakeSupabaseAuth:
 
 @pytest.fixture(autouse=True)
 def isolated_app_state(monkeypatch, auth_provider):
-    # Fresh schema per test; revocations and rate-limit counters live in these tables too.
-    Base.metadata.drop_all(bind=TEST_ENGINE)
-    Base.metadata.create_all(bind=TEST_ENGINE)
+    # Clean tables per test; revocations and rate-limit counters live in these tables too.
+    if TEST_DATABASE_URL:
+        # Keep the migrated schema, since testing it is the point of this mode.
+        with TEST_ENGINE.begin() as connection:
+            for table in reversed(Base.metadata.sorted_tables):
+                connection.execute(text(f"TRUNCATE TABLE {table.name} CASCADE"))
+    else:
+        Base.metadata.drop_all(bind=TEST_ENGINE)
+        Base.metadata.create_all(bind=TEST_ENGINE)
     monkeypatch.setattr(settings, "supabase_url", TEST_SUPABASE_URL)
     monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
     app.dependency_overrides[get_auth_provider] = lambda: auth_provider

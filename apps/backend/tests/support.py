@@ -1,4 +1,5 @@
-"""Shared test wiring: one in-memory SQLite engine, a TestClient bound to it, and a fake Supabase Auth."""
+"""Shared test wiring: one database engine (in-memory SQLite by default), a TestClient bound to it, and a fake Supabase Auth."""
+import os
 import time
 import uuid
 from typing import Dict, Optional
@@ -17,18 +18,25 @@ TEST_SUPABASE_URL = "https://test-project.supabase.co"
 TEST_JWT_SECRET = "unit-test-only-signing-secret-at-least-32-bytes"
 
 # In-memory SQLite with StaticPool and foreign_keys=ON for fast, isolated integration tests
-TEST_ENGINE = create_engine(
-    "sqlite:///:memory:",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
+# Set TEST_DATABASE_URL to run against a THROWAWAY database after `alembic upgrade head`. Tests empty it.
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+TEST_ENGINE = (
+    create_engine(TEST_DATABASE_URL)
+    if TEST_DATABASE_URL
+    else create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
 )
 
 
-@event.listens_for(TEST_ENGINE, "connect")
-def _enable_sqlite_fk(dbapi_connection, connection_record):  # type: ignore
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+if not TEST_DATABASE_URL:
+    @event.listens_for(TEST_ENGINE, "connect")
+    def _enable_sqlite_fk(dbapi_connection, connection_record):  # type: ignore
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=TEST_ENGINE)

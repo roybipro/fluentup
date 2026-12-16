@@ -49,6 +49,16 @@ jobs:
           TEST_POSTGRES_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/postgres
         run: pytest tests -v
 
+      - name: Run Backend Tests Against the Migrated Postgres Schema
+        env:
+          ENVIRONMENT: test
+          PYTHONPATH: .
+          DATABASE_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/postgres
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-throwaway@localhost:5432/postgres
+        run: |
+          alembic upgrade head
+          pytest tests -v
+
       - name: Build the production image and check it refuses to start without secrets
         run: |
           docker build -t fluentup-api .

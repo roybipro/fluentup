@@ -93,7 +93,7 @@ npx expo start
 ## 3. Supabase & Database Migration Setup
 
 1. Create a new project in [Supabase](https://supabase.com/).
-2. Point `DATABASE_URL` in `apps/backend/.env` to your Supabase connection string and run Alembic migrations:
+2. Point `DATABASE_URL` in `apps/backend/.env` to your Supabase connection string (with the `postgresql+psycopg://` prefix) and run Alembic migrations:
    ```bash
    cd apps/backend
    .venv/bin/alembic upgrade head

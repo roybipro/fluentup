@@ -7,7 +7,7 @@ All notable changes to FluentUp. Format: [Keep a Changelog](https://keepachangel
 ### Added
 - Project docs: `CLAUDE.md` (agent guide), `PRD.md`, `ARCHITECTURE.md` (as built), `DESIGN.md`, `FIX_PROMPT.md` (ranked fix list).
 - `docs/DEPLOY.md` and a GitHub Actions workflow that deploys the API to Cloud Run after CI passes on `main`. It stays off until the repository variables are set.
-- ESLint config for the mobile app. CI now runs lint, the Row Level Security tests on Postgres, and a production image build.
+- ESLint config for the mobile app. CI now runs lint, the Row Level Security tests on Postgres, the whole backend suite on migrated Postgres, and a production image build.
 
 ### Security
 - Every database table now has Row Level Security on with no policies (migration `0005_enable_rls`). Without it, Supabase's REST API would have let anyone holding the app's anon key read and change user data. The old `supabase/migrations` SQL, which let users edit their own XP directly, is removed; Alembic is the only schema source.
@@ -23,6 +23,8 @@ All notable changes to FluentUp. Format: [Keep a Changelog](https://keepachangel
 - Backend runtime dependencies are leaner. `pytest` moved to `requirements-dev.txt`, which CI now installs, and the unused `pydantic-settings` was removed.
 
 ### Fixed
+- Android builds compile again. React Native is now 0.76.9, which brings the Kotlin version Expo SDK 52 needs.
+- `npm run validate:seed` works again. It pointed at a script that doesn't exist.
 - The web account-deletion page no longer says a request was "recorded" when nothing was sent. It now opens a pre-filled email to support.
 - The API image listens on the port Cloud Run assigns (`$PORT`).
 - The production API image now ships the Postgres driver (`psycopg[binary]`). Without it, a `postgresql+psycopg://` `DATABASE_URL` failed at startup.
@@ -36,7 +38,7 @@ All notable changes to FluentUp. Format: [Keep a Changelog](https://keepachangel
 - A non-numeric `Content-Length` header now returns 400 instead of crashing the request with a 500. The body size cap also applies to chunked uploads with no `Content-Length`.
 - Alembic is now the only source of schema. The app no longer runs `create_all` at import. A new baseline migration `0000_baseline` builds the full schema from an empty database, and a test fails if migrations and models drift. `npm run backend:dev` runs migrations first.
 - Token revocation and rate limits now live in Postgres, not process memory, so they hold across several Cloud Run instances. Revoked tokens are stored as SHA-256 hashes, and rate limits use an atomic per-minute counter (migration `0003_shared_security_state`). `X-Forwarded-For` is trusted only when `TRUSTED_PROXY_HOPS` is set, so clients can't spoof their IP to get around limits.
-- Tokens are verified with the Supabase project's public keys (JWKS), or with a real configured HS256 secret. They must carry `aud="authenticated"`, the project's issuer, `exp` and `sub`.
+- Tokens are verified with the Supabase project's public keys (JWKS), or with a real configured HS256 secret. They must carry `aud="authenticated"`, the project's issuer, `exp` and a UUID `sub`.
 - CORS has no default origins outside development. `*` is rejected, and credentials mode is off because the API uses bearer tokens, not cookies.
 
 ## [0.1.0] — 2026-10-26

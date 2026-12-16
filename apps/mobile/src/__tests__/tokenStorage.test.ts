@@ -37,6 +37,16 @@ describe('auth token storage', () => {
     expect(useAppStore.getState().authSession?.accessToken).toBe('secret-jwt-value');
   });
 
+  test('hydrate does not restore an expired session', async () => {
+    useAppStore.getState().signInUser({ ...session, expiresAt: Date.now() - 1000 });
+    await useAppStore.getState().persistToStorage();
+    useAppStore.setState({ authSession: null });
+
+    await useAppStore.getState().hydrateFromStorage();
+
+    expect(useAppStore.getState().authSession).toBeNull();
+  });
+
   test('a legacy plaintext token is migrated out of AsyncStorage once', async () => {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ authSession: { ...session, accessToken: 'legacy-jwt' } }));
 
