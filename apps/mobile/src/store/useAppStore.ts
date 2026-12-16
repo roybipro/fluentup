@@ -130,7 +130,7 @@ export interface AppState {
 
   // Practice History
   grammarHistory: GrammarCheckResult[];
-  ieltsHistory: Array<IELTSEvaluation & { createdAt: string; userResponse: string }>;
+  ieltsHistory: (IELTSEvaluation & { createdAt: string; userResponse: string })[];
 
   // Offline Queue
   syncQueue: SyncQueueMutation[];

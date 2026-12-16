@@ -18,7 +18,7 @@ import { evaluatePlacementAssessment } from '../src/services/learningEngine';
 import { useAppStore } from '../src/store/useAppStore';
 import { useThemePalette } from '../src/theme/colors';
 
-const GOAL_OPTIONS: Array<{ id: LearningGoal; labelEn: string; labelBn: string }> = [
+const GOAL_OPTIONS: { id: LearningGoal; labelEn: string; labelBn: string }[] = [
   { id: 'daily_conversation', labelEn: 'Daily Conversation', labelBn: 'দৈনন্দিন কথোপকথন' },
   { id: 'job_interviews', labelEn: 'Job Interviews & Career', labelBn: 'চাকরির ইন্টারভিউ ও ক্যারিয়ার' },
   { id: 'ielts_exam', labelEn: 'IELTS Preparation (Band 7+)', labelBn: 'IELTS প্রস্তুতি (ব্যান্ড ৭+)' },
@@ -231,7 +231,7 @@ export default function OnboardingScreen() {
                 ['upper_intermediate', 'Upper-Int (B2)'],
                 ['advanced', 'Advanced (C1)'],
                 ['ielts', 'IELTS Track'],
-              ] as Array<[ProficiencyLevel, string]>
+              ] as [ProficiencyLevel, string][]
             ).map(([lvl, label]) => {
               const active = selfProficiency === lvl;
               return (

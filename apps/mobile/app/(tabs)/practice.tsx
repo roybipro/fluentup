@@ -240,7 +240,7 @@ export default function PracticeScreen() {
             ['speaking', '🎙️ Speaking'],
             ['listening', '🎧 Listening'],
             ['ielts', '🎓 IELTS Prep'],
-          ] as Array<[PracticeModule, string]>
+          ] as [PracticeModule, string][]
         ).map(([key, label]) => {
           const active = activeModule === key;
           return (
